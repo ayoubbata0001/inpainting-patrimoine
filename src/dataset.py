@@ -21,8 +21,13 @@ def center_crop_resize(img: Image.Image, size: int) -> Image.Image:
 def prepare(raw_dir, out_dir, manifest_path, size=128, max_images=1500,
             seed=42, ratios=(0.70, 0.15, 0.15)):
     raw_dir, out_dir = Path(raw_dir), Path(out_dir)
-    files = sorted(p for p in raw_dir.rglob("*") if p.suffix.lower() in EXTS)
+    files = sorted(
+        p for p in raw_dir.rglob("*")
+        if p.suffix.lower() in EXTS and not p.name.startswith("._")
+    )
     print(f"{len(files)} images trouvees")
+    if not files:
+        raise SystemExit(f"Aucune image trouvee dans {raw_dir}. Verifie le telechargement.")
 
     seen, kept = set(), []
     for p in files:
