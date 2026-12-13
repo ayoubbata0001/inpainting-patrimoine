@@ -10,3 +10,4 @@ tqdm
 pyyaml
 gradio
 kaggle
+pillow
