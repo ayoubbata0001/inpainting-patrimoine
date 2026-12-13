@@ -1,0 +1,10 @@
+seed: 42
+base: 64
+batch_size: 32
+epochs: 200
+lr_g: 0.0002
+lr_d: 0.0002
+w_hole: 6.0
+w_valid: 1.0
+w_adv: 0.05
+val_every: 5
