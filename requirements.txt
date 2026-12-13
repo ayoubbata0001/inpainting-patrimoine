@@ -1,0 +1,12 @@
+torch
+torchvision
+numpy
+pandas
+opencv-python
+scikit-image
+lpips
+matplotlib
+tqdm
+pyyaml
+gradio
+kaggle
