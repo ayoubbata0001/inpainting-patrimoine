@@ -1,0 +1,15 @@
+seed: 42
+K: 512
+D: 64
+hidden: 128
+beta: 0.25
+decay: 0.99
+vq_epochs: 150
+vq_lr: 0.0002
+vq_batch: 32
+pc_channels: 128
+pc_layers: 8
+pc_epochs: 100
+pc_lr: 0.001
+pc_batch: 64
+temperature: 1.0
