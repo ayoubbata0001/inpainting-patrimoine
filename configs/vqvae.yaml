@@ -9,7 +9,9 @@ vq_lr: 0.0002
 vq_batch: 32
 pc_channels: 128
 pc_layers: 8
-pc_epochs: 100
+pc_epochs: 60
 pc_lr: 0.001
 pc_batch: 64
+pc_dropout: 0.2
+pc_wd: 0.01
 temperature: 1.0

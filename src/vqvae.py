@@ -136,23 +136,23 @@ class MaskedConv2d(nn.Conv2d):
 
 
 class PCBlock(nn.Module):
-    def __init__(self, ch):
+    def __init__(self, ch, p=0.0):
         super().__init__()
         self.net = nn.Sequential(
             nn.ReLU(True), nn.Conv2d(ch, ch // 2, 1),
             nn.ReLU(True), MaskedConv2d("B", ch // 2, ch // 2, 3, padding=1),
-            nn.ReLU(True), nn.Conv2d(ch // 2, ch, 1))
+            nn.ReLU(True), nn.Conv2d(ch // 2, ch, 1), nn.Dropout2d(p))
 
     def forward(self, x):
         return x + self.net(x)
 
 
 class PixelCNN(nn.Module):
-    def __init__(self, K=512, ch=128, layers=8):
+    def __init__(self, K=512, ch=128, layers=8, p=0.0):
         super().__init__()
         self.emb = nn.Embedding(K, ch)
         self.inp = MaskedConv2d("A", ch, ch, 7, padding=3)
-        self.blocks = nn.Sequential(*[PCBlock(ch) for _ in range(layers)])
+        self.blocks = nn.Sequential(*[PCBlock(ch, p) for _ in range(layers)])
         self.out = nn.Sequential(nn.ReLU(True), nn.Conv2d(ch, ch, 1), nn.ReLU(True), nn.Conv2d(ch, K, 1))
 
     def forward(self, idx):
@@ -199,7 +199,7 @@ def load_vq(path, device):
 def load_pc(path, device):
     ck = torch.load(path, map_location=device)
     c = ck["cfg"]
-    m = PixelCNN(c["K"], c["pc_channels"], c["pc_layers"]).to(device)
+    m = PixelCNN(c["K"], c["pc_channels"], c["pc_layers"], c.get("pc_dropout", 0.0)).to(device)
     m.load_state_dict(ck["model"])
     return m.eval()
 
@@ -292,12 +292,13 @@ def train_vq(cfg, ckpt_dir, epochs=None):
 
 
 @torch.no_grad()
-def encode_all(vq, x_u8, device, flip=False, bs=128):
+def encode_all(vq, x_u8, device, tf=None, bs=128):
+    """Encode toutes les images en grilles de codes ; tf = augmentation optionnelle."""
     out = []
     for b in range(0, len(x_u8), bs):
         x = to_float(x_u8[b:b + bs]).to(device)
-        if flip:
-            x = x.flip(3)
+        if tf is not None:
+            x = tf(x)
         out.append(vq.encode_indices(x).cpu())
     return torch.cat(out)
 
@@ -310,12 +311,15 @@ def train_pc(cfg, ckpt_dir, epochs=None):
     vq = load_vq(ckpt_dir / "vq_best.pt", device)
     xtr, _ = load_split("train")
     xva, _ = load_split("val")
-    idx_tr = torch.cat([encode_all(vq, xtr, device), encode_all(vq, xtr, device, flip=True)])
+    # augmentation : original, flip horizontal, flip vertical, les deux (x4)
+    tfs = [None, lambda x: x.flip(3), lambda x: x.flip(2), lambda x: x.flip(2).flip(3)]
+    idx_tr = torch.cat([encode_all(vq, xtr, device, tf=t) for t in tfs])
     idx_va = encode_all(vq, xva, device)
-    print(f"codes utilises (train) : {idx_tr.unique().numel()}/{cfg['K']}")
+    print(f"sequences train : {len(idx_tr)} | codes utilises (train) : "
+          f"{idx_tr.unique().numel()}/{cfg['K']}")
 
-    pc = PixelCNN(cfg["K"], cfg["pc_channels"], cfg["pc_layers"]).to(device)
-    opt = torch.optim.Adam(pc.parameters(), lr=cfg["pc_lr"])
+    pc = PixelCNN(cfg["K"], cfg["pc_channels"], cfg["pc_layers"], cfg.get("pc_dropout", 0.0)).to(device)
+    opt = torch.optim.AdamW(pc.parameters(), lr=cfg["pc_lr"], weight_decay=cfg.get("pc_wd", 0.0))
     start, best = 0, 1e9
     last = ckpt_dir / "pc_last.pt"
     if last.exists():
